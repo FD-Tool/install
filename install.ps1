@@ -1,0 +1,118 @@
+# 人事系統小幫手：一行安裝程式
+#   irm https://raw.githubusercontent.com/FD-Tool/install/main/install.ps1 | iex
+#
+# 做的事：請使用者在瀏覽器登入 GitHub → 確認有受邀 → 下載私人 repo FD-Tool/nfa119hr-cli → 安裝 → 打開小幫手。
+# 不需要系統管理員。GitHub 的登入只用這一次，下載完就從這台電腦刪掉，也不動電腦裡原本的 gh 登入。
+# 這個檔案是公開的：不要放任何帳號、密碼、金鑰或個人資料。存檔用 UTF-8，不要加 BOM。
+
+function Install-FDTool {
+    $ErrorActionPreference = 'Stop'
+    $ProgressPreference = 'SilentlyContinue'      # Windows 內建的進度列會讓下載變很慢
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+
+    $repo = 'FD-Tool/nfa119hr-cli'
+    $ref = if ($env:FDTOOL_REF) { $env:FDTOOL_REF } else { 'main' }      # 測試還沒合併的版本時用
+    $line = 'irm https://raw.githubusercontent.com/FD-Tool/install/main/install.ps1 | iex'
+    $ghVersion = '2.107.0'
+    $ghHash = 'c3614688f33174151507c695fecdcf6cb66455106a6c6bcd765d6b1ef71c2135'      # gh_<版本>_windows_amd64.zip
+
+    # AI 代理執行時沒有人能在這裡打字：另開一個視窗給使用者，這裡馬上結束。
+    if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) {
+        Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $line
+        Write-Output 'OPENED: 已經另外打開一個視窗，安裝在那個視窗進行，這裡不用再執行一次。'
+        Write-Output '給 AI：請告訴使用者「畫面上跳出一個新視窗，照裡面的中文字做」，然後等他說做好了。'
+        Write-Output '完成後命令在 %LOCALAPPDATA%\nfa119hr\venv\Scripts\cli-anything-nfa119hr.exe，用 setup status 確認。'
+        Write-Output '不要在對話裡問使用者的密碼或登入代碼。'
+        return
+    }
+
+    $work = Join-Path $env:TEMP ('fdtool-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    $oldConfig = $env:GH_CONFIG_DIR; $oldPrompt = $env:GH_PROMPT_DISABLED
+    $oldToken = $env:GH_TOKEN; $oldToken2 = $env:GITHUB_TOKEN
+    $ok = $false
+    try {
+        Write-Host ''
+        Write-Host '════════════════════════════════════════════'
+        Write-Host '  安裝人事系統小幫手'
+        Write-Host '════════════════════════════════════════════'
+        Write-Host ''
+        Write-Host '正在準備，請等一下，大約 1 分鐘…'
+        New-Item -ItemType Directory -Force -Path $work | Out-Null
+
+        $zip = Join-Path $work 'gh.zip'
+        Invoke-WebRequest -UseBasicParsing -OutFile $zip -Uri "https://github.com/cli/cli/releases/download/v$ghVersion/gh_${ghVersion}_windows_amd64.zip"
+        if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $ghHash) { throw '下載的檔案不完整' }
+        Expand-Archive $zip (Join-Path $work 'gh')
+        $gh = (Get-ChildItem (Join-Path $work 'gh') -Recurse -Filter 'gh.exe' | Select-Object -First 1).FullName
+
+        # 獨立的設定資料夾：用完整個刪掉
+        $env:GH_CONFIG_DIR = Join-Path $work 'login'
+        $env:GH_PROMPT_DISABLED = '1'
+        $env:GH_TOKEN = $null; $env:GITHUB_TOKEN = $null
+
+        Write-Host ''
+        Write-Host '★ 請做這 4 件事：'
+        Write-Host '  1. 等一下會自動跳出一個網頁。網頁請你登入 GitHub 的話，先登入。'
+        Write-Host '  2. 看到一排空格子，點第一格，按鍵盤的 Ctrl 和 V（代碼已經幫你複製好了）。'
+        Write-Host '  3. 按綠色的 Continue 按鈕。'
+        Write-Host '  4. 再按綠色的 Authorize github 按鈕。然後回來看這個視窗。'
+        Write-Host ''
+        Write-Host '（按 Ctrl 和 V 沒有反應的話，照著打下面這組像 ABCD-1234 的代碼。）'
+        Write-Host ''
+        Start-Process 'https://github.com/login/device'
+        & $gh auth login --hostname github.com --git-protocol https --web --clipboard --skip-ssh-key --insecure-storage
+        if ($LASTEXITCODE -ne 0) { throw '沒有登入 GitHub' }
+
+        # 有寄給這個帳號、而且是這個 repo 的邀請，就直接接受，使用者不用去收信
+        $env:FDTOOL_REPO = $repo
+        $me = & $gh api user --jq .login
+        $invite = & $gh api user/repository_invitations --jq '.[] | select(.repository.full_name == env.FDTOOL_REPO) | .id'
+        foreach ($id in @($invite)) { if ($id) { & $gh api -X PATCH "user/repository_invitations/$id" --silent } }
+
+        & $gh api "repos/$repo" --silent
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host ''
+            Write-Host '✗ 你的 GitHub 帳號還沒有受邀，所以不能下載。'
+            Write-Host "★ 請把你的帳號名稱傳給當初給你這個工具的人： $me"
+            Write-Host '  他加好之後，再重新安裝一次。'
+            return
+        }
+
+        Write-Host ''
+        Write-Host '登入成功。正在下載小幫手…'
+        $zip = Join-Path $work 'app.zip'
+        $headers = @{ Authorization = "Bearer $(& $gh auth token)"; 'User-Agent' = 'FDTool-install' }
+        Invoke-WebRequest -UseBasicParsing -Headers $headers -OutFile $zip -Uri "https://api.github.com/repos/$repo/zipball/$ref"
+        $headers = $null
+        Remove-Item $env:GH_CONFIG_DIR -Recurse -Force           # 用不到登入了
+        Expand-Archive $zip (Join-Path $work 'app')
+        $script = Join-Path (Get-ChildItem (Join-Path $work 'app') -Directory | Select-Object -First 1).FullName 'scripts\start.ps1'
+        if (-not (Test-Path $script)) { throw '下載的內容不完整' }
+
+        powershell -NoProfile -ExecutionPolicy Bypass -File $script -InstallOnly
+        if ($LASTEXITCODE -ne 0) { throw '安裝失敗，原因在上面' }
+        $ok = $true
+    }
+    catch {
+        Write-Host ''
+        Write-Host '✗ 沒有裝好。'
+        Write-Host '請照順序試：'
+        Write-Host '  1. 看看這台電腦能不能上網。'
+        Write-Host '  2. 再貼一次同樣的那一行。'
+        Write-Host '  3. 還是不行，把這個畫面拍照，傳給當初給你這個工具的人。'
+        Write-Host "（原因：$($_.Exception.Message)）"
+    }
+    finally {
+        $env:GH_CONFIG_DIR = $oldConfig; $env:GH_PROMPT_DISABLED = $oldPrompt
+        $env:GH_TOKEN = $oldToken; $env:GITHUB_TOKEN = $oldToken2
+        if (Test-Path $work) { Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
+        if (-not $ok) { Read-Host '看完了，請按 Enter 鍵' | Out-Null }
+    }
+    if ($ok) {
+        Write-Host ''
+        Write-Host '★ 裝好了！以後從桌面的「人事系統小幫手」打開就可以。'
+        & (Join-Path $env:LOCALAPPDATA 'nfa119hr\venv\Scripts\python.exe') -m nfa119hr.cli start
+    }
+}
+
+Install-FDTool
