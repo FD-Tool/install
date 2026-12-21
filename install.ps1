@@ -53,6 +53,7 @@ function Install-FDTool {
         Write-Host ''
         Write-Host '★ 請做這 4 件事：'
         Write-Host '  1. 等一下會自動跳出一個網頁。網頁請你登入 GitHub 的話，先登入。'
+        Write-Host '     （忘記密碼：按網頁上的 Forgot password 重設。也可以改用手機開 github.com/login/device 來做。）'
         Write-Host '  2. 看到一排空格子，點第一格，按鍵盤的 Ctrl 和 V（代碼已經幫你複製好了）。'
         Write-Host '  3. 按綠色的 Continue 按鈕。'
         Write-Host '  4. 再按綠色的 Authorize 按鈕（按鈕上的字是 Authorize 開頭）。然後回來看這個視窗。'
