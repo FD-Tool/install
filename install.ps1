@@ -1,7 +1,7 @@
-# 人事系統小幫手：一行安裝程式
+# 人事系統工具（指令＋Skill＋參考資料）：一行安裝程式
 #   irm https://raw.githubusercontent.com/FD-Tool/install/main/install.ps1 | iex
 #
-# 做的事：請使用者在瀏覽器登入 GitHub → 確認有受邀 → 下載私人 repo FD-Tool/nfa119hr-cli → 安裝 → 打開小幫手。
+# 做的事：請使用者在瀏覽器登入 GitHub → 確認有受邀 → 下載私人 repo FD-Tool/nfa119hr-cli → 安裝 → 還沒設定帳號就請使用者設定 → 告訴他回到 AI 使用。
 # 不需要系統管理員。GitHub 的登入只用這一次，下載完就從這台電腦刪掉，也不動電腦裡原本的 gh 登入。
 # 這個檔案是公開的：不要放任何帳號、密碼、金鑰或個人資料。存檔用 UTF-8，不要加 BOM。
 
@@ -22,6 +22,7 @@ function Install-FDTool {
         Write-Output 'OPENED: 已經另外打開一個視窗，安裝在那個視窗進行，這裡不用再執行一次。'
         Write-Output '給 AI：請告訴使用者「畫面上跳出一個新視窗，照裡面的中文字做」，然後等他說做好了。'
         Write-Output '完成後命令在 %LOCALAPPDATA%\nfa119hr\venv\Scripts\cli-anything-nfa119hr.exe，用 setup status 確認。'
+        Write-Output '裝好之後由你直接用這個命令幫使用者做事；用法在 skill（cli-anything-nfa119hr）的 SKILL.md 和旁邊的 docs。'
         Write-Output '不要在對話裡問使用者的密碼或登入代碼。'
         return
     }
@@ -33,7 +34,7 @@ function Install-FDTool {
     try {
         Write-Host ''
         Write-Host '════════════════════════════════════════════'
-        Write-Host '  安裝人事系統小幫手'
+        Write-Host '  安裝人事系統工具'
         Write-Host '════════════════════════════════════════════'
         Write-Host ''
         Write-Host '正在準備，請等一下，大約 1 分鐘…'
@@ -91,7 +92,7 @@ function Install-FDTool {
         }
 
         Write-Host ''
-        Write-Host '登入成功。正在下載小幫手…'
+        Write-Host '登入成功。正在下載…'
         $zip = Join-Path $work 'app.zip'
         $headers = @{ Authorization = "Bearer $(& $gh auth token)"; 'User-Agent' = 'FDTool-install' }
         Invoke-WebRequest -UseBasicParsing -Headers $headers -OutFile $zip -Uri "https://api.github.com/repos/$repo/zipball/$ref"
@@ -128,8 +129,16 @@ function Install-FDTool {
     }
     if ($ok) {
         Write-Host ''
-        Write-Host '★ 裝好了！以後從桌面的「人事系統小幫手」打開就可以。'
-        & (Join-Path $env:LOCALAPPDATA 'nfa119hr\venv\Scripts\python.exe') -m nfa119hr.cli start
+        # 裝好之後的事（設定帳號、告訴使用者接下來怎麼用）寫在工具自己的 start.ps1 裡，跟著版本走
+        $after = Join-Path $env:LOCALAPPDATA 'nfa119hr\app\scripts\start.ps1'
+        if (Select-String -Path $after -Pattern 'switch\]\$Welcome' -Quiet) {
+            powershell -NoProfile -ExecutionPolicy Bypass -File $after -Welcome
+            Read-Host '看完了，請按 Enter 鍵，關掉這個視窗' | Out-Null
+        }
+        else {      # 1.15.0 以前的版本：打開數字選單
+            Write-Host '★ 裝好了！'
+            & (Join-Path $env:LOCALAPPDATA 'nfa119hr\venv\Scripts\python.exe') -m nfa119hr.cli start
+        }
     }
 }
 
