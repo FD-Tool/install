@@ -133,7 +133,6 @@ function Install-FDTool {
         $after = Join-Path $env:LOCALAPPDATA 'nfa119hr\app\scripts\start.ps1'
         if (Select-String -Path $after -Pattern 'switch\]\$Welcome' -Quiet) {
             powershell -NoProfile -ExecutionPolicy Bypass -File $after -Welcome
-            Read-Host '看完了，請按 Enter 鍵，關掉這個視窗' | Out-Null
         }
         else {      # 1.15.0 以前的版本：打開數字選單
             Write-Host '★ 裝好了！'
