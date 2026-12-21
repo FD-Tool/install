@@ -55,13 +55,24 @@ function Install-FDTool {
         Write-Host '  1. 等一下會自動跳出一個網頁。網頁請你登入 GitHub 的話，先登入。'
         Write-Host '  2. 看到一排空格子，點第一格，按鍵盤的 Ctrl 和 V（代碼已經幫你複製好了）。'
         Write-Host '  3. 按綠色的 Continue 按鈕。'
-        Write-Host '  4. 再按綠色的 Authorize github 按鈕。然後回來看這個視窗。'
+        Write-Host '  4. 再按綠色的 Authorize 按鈕（按鈕上的字是 Authorize 開頭）。然後回來看這個視窗。'
         Write-Host ''
+        Write-Host '★ 請在 15 分鐘內做完。超過時間也沒關係，這個視窗會讓你再試一次。'
         Write-Host '（按 Ctrl 和 V 沒有反應的話，照著打下面這組像 ABCD-1234 的代碼。）'
-        Write-Host ''
-        Start-Process 'https://github.com/login/device'
-        & $gh auth login --hostname github.com --git-protocol https --web --clipboard --skip-ssh-key --insecure-storage
-        if ($LASTEXITCODE -ne 0) { throw '沒有登入 GitHub' }
+        $logged = $false
+        foreach ($try in 1..3) {
+            Write-Host ''
+            Start-Process 'https://github.com/login/device'
+            & $gh auth login --hostname github.com --git-protocol https --web --clipboard --skip-ssh-key --insecure-storage
+            if ($LASTEXITCODE -eq 0) { $logged = $true; break }
+            if ($try -lt 3) {
+                Write-Host ''
+                Write-Host '✗ 這次沒有登入成功。不用擔心，什麼都沒有壞。'
+                Write-Host '  常見原因：超過 15 分鐘，或最後沒有按綠色的 Authorize 按鈕。'
+                Read-Host '★ 要再試一次，請按 Enter 鍵（會換一組新的代碼，網頁也會重新打開）' | Out-Null
+            }
+        }
+        if (-not $logged) { throw '沒有登入 GitHub' }
 
         # 有寄給這個帳號、而且是這個 repo 的邀請，就直接接受，使用者不用去收信
         $env:FDTOOL_REPO = $repo
@@ -98,14 +109,20 @@ function Install-FDTool {
         Write-Host '✗ 沒有裝好。'
         Write-Host '請照順序試：'
         Write-Host '  1. 看看這台電腦能不能上網。'
-        Write-Host '  2. 再貼一次同樣的那一行。'
+        Write-Host '  2. 把這個視窗關掉，再照一開始的方法貼一次下面這一行（已經幫你複製好了，按 Ctrl 和 V 就會出現）：'
+        Write-Host "       $line"
+        try { Set-Clipboard -Value $line } catch { }
         Write-Host '  3. 還是不行，把這個畫面拍照，傳給當初給你這個工具的人。'
         Write-Host "（原因：$($_.Exception.Message)）"
     }
     finally {
         $env:GH_CONFIG_DIR = $oldConfig; $env:GH_PROMPT_DISABLED = $oldPrompt
         $env:GH_TOKEN = $oldToken; $env:GITHUB_TOKEN = $oldToken2
-        if (Test-Path $work) { Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
+        foreach ($n in 1..5) {      # 剛結束的程式可能還占著檔案，等一下再刪
+            if (-not (Test-Path $work)) { break }
+            Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+            if (Test-Path $work) { Start-Sleep -Seconds 1 }
+        }
         if (-not $ok) { Read-Host '看完了，請按 Enter 鍵' | Out-Null }
     }
     if ($ok) {
